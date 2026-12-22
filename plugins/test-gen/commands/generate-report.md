@@ -1,42 +1,36 @@
 ---
-description: Generate comprehensive test execution and coverage report
-argument-hint: [JIRA_KEY]
+description: Generate a test report from existing test artifacts and execution results
+argument-hint: <JIRA_KEY>
 ---
 
 ## Name
-generate-report
+test-gen:generate-report
 
 ## Synopsis
 ```
-/test-gen:generate-report JIRA_KEY
+/test-gen:generate-report <JIRA_KEY>
 ```
 
 ## Description
-Generates comprehensive test report including execution results, coverage analysis, and recommendations.
+Delegates to the `test-report-generator` subagent, which writes `test_artifacts/{component}/{JIRA_KEY}/test_report.md`.
 
 ## Implementation
-Executes test_report_generation agent at `config/agents/test_report_generation.md`
 
-Execution time: ~30 seconds
+1. Resolve context:
+   ```bash
+   PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(f=$(find ~/.claude/plugins "$PWD/plugins" -path '*/test-gen/.claude-plugin/plugin.json' 2>/dev/null | head -1); [ -n "$f" ] && dirname "$(dirname "$f")")}"
+   JIRA_KEY=$(echo "$ARGUMENTS" | grep -oE '[A-Z][A-Z0-9]+-[0-9]+' | head -1)
+   ARTIFACT_DIR=$(ls -d test_artifacts/*/"$JIRA_KEY" 2>/dev/null | head -1)
+   COMPONENT=$(basename "$(dirname "$ARTIFACT_DIR")")
+   echo "PLUGIN_ROOT=$PLUGIN_ROOT JIRA_KEY=$JIRA_KEY COMPONENT=$COMPONENT ARTIFACT_DIR=$ARTIFACT_DIR"
+   ```
+   If `ARTIFACT_DIR` is empty, stop: no artifacts exist for this key.
 
-## Examples
-1. **Generate report after tests**:
-   ```
-   /test-gen:run-tests HIVE-2883
-   /test-gen:generate-report HIVE-2883
-   ```
+2. Use the Task tool:
+   - subagent_type: `test-report-generator`
+   - prompt: `JIRA_KEY COMPONENT PLUGIN_ROOT ARTIFACT_DIR` with values
+
+3. Relay the report path and any "Not Available" artifacts.
 
 ## Arguments
 - **$1** (required): JIRA issue key
-
-## Prerequisites
-- Test artifacts exist
-
-## Output
-```
-test_artifacts/{JIRA_KEY}/test_report.md
-```
-
-## See Also
-- `/test-gen:run-tests` - Execute tests first
-- `/test-gen:submit-pr` - Include report in PR

@@ -242,7 +242,7 @@ Skip Phase 2 if issue has clear root cause + standard validation pattern
 Component-specific rules should be maintained in separate files
 
 ### Example
-- `test_case_generation_rules_{component}.yaml` for component mandatory rules
+- `references/rules/components/{component}.md` for component mandatory rules
 - Define project-specific test environment requirements as needed
 
 ### Usage

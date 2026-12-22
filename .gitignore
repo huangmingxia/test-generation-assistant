@@ -1,17 +1,15 @@
 # Claude AI Assistant
-.claude/*
-!.claude/commands/
+.claude/
 .claude-ai/
-
-# Claude Plugin (keep marketplace.json)
-# .claude-plugin/* - DO NOT IGNORE, this is needed for plugin distribution
 
 # Environment variables
 .env
 .env.local
 
-# E2E test code repo
-temp_repos/
+# Per-issue openshift-tests-private clones and generated outputs
+test_artifacts/*/*/openshift-tests-private/
+test_artifacts/*/*/test_execution_results/
+test_artifacts/*/*/pr_body.md
 
 # Python virtual environment
 venv/

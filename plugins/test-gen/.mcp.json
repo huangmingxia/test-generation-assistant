@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "deepwiki": {
+      "type": "http",
+      "url": "https://mcp.deepwiki.com/mcp"
+    },
+    "jira-mcp-snowflake": {
+      "type": "sse",
+      "url": "https://jira-mcp-snowflake.mcp-playground-poc.devshift.net/sse",
+      "headers": {
+        "X-Snowflake-Token": "${JIRA_SNOWFLAKE_TOKEN}"
+      }
+    }
+  }
+}
