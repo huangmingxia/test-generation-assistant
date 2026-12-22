@@ -7,7 +7,10 @@
     {
       "name": "test-gen",
       "source": "./plugins/test-gen",
-      "description": "AI-assisted test generation and execution system for OpenShift components"
+      "description": "OpenShift QE test generation: JIRA → test cases → Ginkgo E2E code → execution → report → PR, built on Claude Code subagents",
+      "version": "2.0.0",
+      "category": "testing",
+      "keywords": ["openshift", "qe", "e2e", "ginkgo", "jira"]
     }
   ]
 }

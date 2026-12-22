@@ -1,5 +1,8 @@
 {
   "name": "test-gen",
-  "version": "1.0.0",
-  "description": "OpenShift AI Test Generation System"
+  "description": "OpenShift QE test generation: JIRA → test cases → Ginkgo E2E code → execution → report → PR, built on Claude Code subagents",
+  "version": "2.0.0",
+  "author": {
+    "name": "huangmingxia"
+  }
 }

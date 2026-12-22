@@ -1,78 +1,76 @@
 ---
-description: Generate E2E test code for openshift-tests-private repository
-argument-hint: [JIRA_KEY]
+description: Generate Ginkgo E2E test code in openshift-tests-private from existing test cases
+argument-hint: <JIRA_KEY>
 ---
 
 ## Name
-generate-e2e
+test-gen:generate-e2e
 
 ## Synopsis
 ```
-/test-gen:generate-e2e JIRA_KEY
+/test-gen:generate-e2e <JIRA_KEY>
 ```
 
 ## Description
-The `generate-e2e` command generates executable Ginkgo-based E2E test code for the openshift-tests-private repository based on test case specifications.
+Orchestrates four subagents: `e2e-repo-setup` → `e2e-validator` → `e2e-code-generator` (one instance per platform, run in parallel) → `e2e-quality-checker`.
 
-The command integrates the generated E2E code directly into your fork of openshift-tests-private and creates a feature branch for PR submission.
+Orchestration runs in the main session because subagents cannot start other subagents.
+
+`REGENERATE` defaults to `false`; `/test-gen:regenerate-e2e` sets it to `true`, which generates code even when existing tests already cover the scenarios.
 
 ## Implementation
-Executes the E2E test generation agent at `config/agents/e2e_test_generation_openshift_private.md`
 
-The agent performs:
-- Reads test case from: `test_artifacts/{JIRA_KEY}/test_cases/`
-- Analyzes repository patterns in openshift-tests-private
-- Generates Ginkgo E2E test code following repository conventions
-- Creates feature branch: `ai-case-design-{JIRA_KEY}`
-- Commits E2E code to the branch
+1. **Resolve context**
+   ```bash
+   PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(f=$(find ~/.claude/plugins "$PWD/plugins" -path '*/test-gen/.claude-plugin/plugin.json' 2>/dev/null | head -1); [ -n "$f" ] && dirname "$(dirname "$f")")}"
+   JIRA_KEY=$(echo "$ARGUMENTS" | grep -oE '[A-Z][A-Z0-9]+-[0-9]+' | head -1)
+   ARTIFACT_DIR=$(ls -d test_artifacts/*/"$JIRA_KEY" 2>/dev/null | head -1)
+   COMPONENT=$(basename "$(dirname "$ARTIFACT_DIR")")
+   TEST_CASE_FILE=$(ls "$ARTIFACT_DIR"/test_cases/"$JIRA_KEY"_e2e_test_case.md "$ARTIFACT_DIR"/test_cases/"$JIRA_KEY"_test_cases.md 2>/dev/null | head -1)
+   REPO_DIR="$ARTIFACT_DIR/openshift-tests-private"
+   echo "PLUGIN_ROOT=$PLUGIN_ROOT JIRA_KEY=$JIRA_KEY COMPONENT=$COMPONENT ARTIFACT_DIR=$ARTIFACT_DIR TEST_CASE_FILE=$TEST_CASE_FILE"
+   ```
+   If `TEST_CASE_FILE` is empty, stop and tell the user to run `/test-gen:generate-test {JIRA_KEY}` first.
 
-Execution time: ~2-3 minutes
+2. **Repository setup** — Task tool:
+   - subagent_type: `e2e-repo-setup`
+   - prompt: `JIRA_KEY ARTIFACT_DIR REPO_DIR` with values
+
+3. **Resolve `TEST_DIR`**
+   - If `COMPONENT_TEST_PATHS` (JSON, from the environment or `.env`) has `{COMPONENT}`, use it.
+   - Otherwise use `test/extended/cluster_operator/{COMPONENT}`.
+   - If that directory does not exist in `REPO_DIR`, list `{REPO_DIR}/test/extended/cluster_operator/` and ask the user which directory to use.
+
+4. **Validation** — Task tool:
+   - subagent_type: `e2e-validator`
+   - prompt: `JIRA_KEY ARTIFACT_DIR REPO_DIR TEST_DIR TEST_CASE_FILE` with values
+   - If `REGENERATE=false` and the validator reports no gaps, stop and report the existing coverage.
+
+5. **Platform detection**
+   - Read `TEST_CASE_FILE`, take cases with `Type: E2E`, and collect every platform named in them (AWS, Azure, GCP, vSphere, IBMCloud, Nutanix, BareMetal, …).
+   - If `REGENERATE=false`, keep only the platforms with gaps from step 4.
+   - Print `Detected platforms: [...]`. If the list is empty, stop and ask the user.
+
+6. **Code generation (parallel)** — in a SINGLE message, issue one Task call per platform:
+   - subagent_type: `e2e-code-generator`
+   - prompt: `JIRA_KEY COMPONENT PLATFORM PLUGIN_ROOT ARTIFACT_DIR REPO_DIR TEST_DIR TEST_CASE_FILE` with values
+   - Then collect the changed files: `git -C {REPO_DIR} diff --name-only`
+
+7. **Quality check** — Task tool:
+   - subagent_type: `e2e-quality-checker`
+   - prompt: `JIRA_KEY COMPONENT ARTIFACT_DIR REPO_DIR TEST_DIR CHANGED_FILES` with values
+
+8. **Summary** — print the platforms, the files and `g.It()` titles added, the compilation status, and the next step (`/test-gen:run-tests {JIRA_KEY}`).
+
+Stop at the first failing step and report which subagent failed and why.
 
 ## Return Value
-- **Success**: E2E test code generated and committed to feature branch
-- **Failure**: Error message with generation or validation errors
-
-## Examples
-
-1. **Basic usage**:
-   ```
-   /test-gen:generate-e2e HIVE-2883
-   ```
-
-2. **After test case generation**:
-   ```
-   /test-gen:generate-test HIVE-2883
-   /test-gen:generate-e2e HIVE-2883
-   ```
+- **Success**: compiled E2E code on branch `ai-e2e-{JIRA_KEY}` in `{ARTIFACT_DIR}/openshift-tests-private`
+- **Failure**: the failing step and its error
 
 ## Arguments
-- **$1** (required): JIRA issue key (e.g., HIVE-2883, CCO-1234)
+- **$1** (required): JIRA issue key
 
 ## Prerequisites
-- Test case file exists in `test_artifacts/{JIRA_KEY}/test_cases/`
-- Fork of openshift-tests-private configured in environment
-- GitHub credentials configured (for pushing to fork)
-- `/test-gen:generate-test` has been run first
-
-## Output Structure
-```
-~/auto-test-case/openshift-tests-private/
-└── test/extended/cluster_operator/{component}/
-    └── {jira_key}_test.go        # Generated E2E test
-
-test_artifacts/{JIRA_KEY}/
-└── e2e_test_info.json            # Metadata about generated E2E test
-```
-
-## Complete Workflow
-1. `/test-gen:generate-test JIRA_KEY`
-2. `/test-gen:generate-e2e JIRA_KEY` ← This command
-3. `/test-gen:run-tests JIRA_KEY`
-4. `/test-gen:submit-pr JIRA_KEY`
-
-## See Also
-- `e2e_test_generation_openshift_private.md` - Agent implementation
-- `/test-gen:generate-test` - Previous step (required)
-- `/test-gen:regenerate-e2e` - Regenerate without prerequisite checks
-- `/test-gen:run-tests` - Next step in workflow
-- `/test-gen:full-workflow` - Automated complete workflow
+- `/test-gen:generate-test` has produced `{JIRA_KEY}_e2e_test_case.md` or `{JIRA_KEY}_test_cases.md`
+- `GITHUB_FORK_OWNER` is set and `gh` is authenticated
